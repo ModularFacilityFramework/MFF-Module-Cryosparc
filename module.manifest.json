@@ -1,7 +1,7 @@
 {
   "id": "cryosparc",
   "label": "cryoSPARC",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "tablePrefix": "cryosparc_",
   "mountPath": "/cryosparc",
   "backendEntry": "backend/index.js",
@@ -17,7 +17,7 @@
   "config": [
     {
       "key": "WEB_URL",
-      "description": "Address cryoSPARC serves itself at (default: http://127.0.0.1:61000). MFF serves nothing of cryoSPARC: people's browsers are sent there, to the same host they use for MFF and this port. cryoSPARC must run on the same server as MFF: MFF signs in on this server's own port and finds cryoSPARC's install folder from the program listening on it."
+      "description": "cryoSPARC's own web server on this server (default: http://127.0.0.1:61000). Only its port is used: MFF signs people in there and finds cryoSPARC's install folder from the program listening on it. cryoSPARC itself is shown at the root of MFF's own address, which the web server forwards to it."
     }
   ]
 }

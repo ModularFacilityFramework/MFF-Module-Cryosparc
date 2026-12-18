@@ -29,7 +29,7 @@ module.exports = function register(coreApi) {
   }
 
   const router = express.Router();
-  router.use(buildRoutes(moduleApi, { findAccount, signIn, settings }));
+  router.use(buildRoutes(moduleApi, { signIn }));
   coreApi.registerDailyReport(buildDailyReport(moduleApi), { area: 'other' });
   return {
     router,

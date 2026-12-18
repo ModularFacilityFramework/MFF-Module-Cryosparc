@@ -32,6 +32,7 @@ export function register(coreApi) {
     icon: ICON,
     component: () => <Dashboard coreApi={coreApi} />,
     sidebarEntry: true,
-    pageKey: 'app'
+    pageKey: 'app',
+    viewer: true // cryoSPARC fills the page: no padding, Focus mode on
   });
 }

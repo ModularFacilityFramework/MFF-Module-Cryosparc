@@ -1,68 +1,89 @@
-// The module's one page: a button that opens cryoSPARC. MFF serves nothing of
-// cryoSPARC (it serves itself on its own port, and cannot be shown in a frame
-// of an https page). The button asks MFF's server to sign the person in, which
-// gives the browser cryoSPARC's session cookie, and then goes to cryoSPARC in
-// the SAME tab. Nobody types a cryoSPARC password.
+// The module's one page: cryoSPARC, shown in a frame filling the page. cryoSPARC
+// is served by the web server at the root of the same host as MFF, so the frame
+// is same-site and the session cookie goes with it. When the page opens, MFF's
+// server signs the person in (POST /cryosparc/open) and gives the browser
+// cryoSPARC's session cookie; only then is the frame loaded. Nobody types a
+// cryoSPARC password. A fault shows its plain message here instead of the frame.
+//
+// The frame keeps its last address per user (core's usePageState), so leaving
+// the page and coming back, or reloading, reopens cryoSPARC where the person was.
 //
 // Access is core's: this page only asks which pages the person has.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import manifest from '../../module.manifest.json';
 
 const PAGE_KEY = 'app';
+const START = '/browse';
 
 const messageOf = err => (err && err.response && err.response.data && err.response.data.error)
   || 'MFF could not reach its own server to open cryoSPARC. Try again in a minute.';
 
+// MFF's own pages live under one first path segment of this host (for example
+// /MFF-cloud); an address there is never cryoSPARC's, and is never kept.
+const mffPrefix = () => {
+  const first = window.location.pathname.split('/')[1];
+  return first ? `/${first}` : null;
+};
+
+const isKeepable = value => {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value === '/') return false;
+  const prefix = mffPrefix();
+  return !(prefix && (value === prefix || value.startsWith(`${prefix}/`) || value.startsWith(`${prefix}?`)));
+};
+
 function Dashboard({ coreApi }) {
-  const { api, useModuleAccess } = coreApi;
+  const { api, useModuleAccess, usePageState } = coreApi;
   const { loading, pages } = useModuleAccess(manifest.id);
   const { HelpIcon } = coreApi.ui;
-  const [status, setStatus] = useState(null); // { hasAccount, name } once known
+  const [address, setAddress] = usePageState(`${manifest.id}.${PAGE_KEY}.address`, START, isKeepable);
+  const [ready, setReady] = useState(false); // signed in: the cookie is set, the frame may load
   const [error, setError] = useState('');
-  const [opening, setOpening] = useState(false);
+  const frame = useRef(null);
+  const addressNow = useRef(address); // the saved address as of the latest render
+  const startAt = useRef(START); // the frame's first address, taken when it loads; later moves are the frame's own
+  addressNow.current = address;
 
   const allowed = !pages || pages.includes(PAGE_KEY);
 
   useEffect(() => {
-    if (loading || !allowed) return;
-    api.get('/cryosparc/status')
-      .then(res => setStatus(res.data))
-      .catch(err => setError(messageOf(err)));
+    if (loading || !allowed) return undefined;
+    let live = true;
+    api.post('/cryosparc/open', {})
+      .then(() => { if (live) { startAt.current = addressNow.current; setReady(true); } })
+      .catch(err => { if (live) setError(messageOf(err)); });
+    return () => { live = false; };
   }, [api, loading, allowed]);
 
-  async function openCryosparc() {
-    setError('');
-    setOpening(true);
-    try {
-      // The answer carries the session cookie for this host; cookies belong to
-      // the host, not the port, so cryoSPARC receives it. Always go to the host
-      // the person is already on, so the cookie matches.
-      const res = await api.post('/cryosparc/open', {});
-      const { protocol, port } = res.data;
-      window.location.assign(`${protocol}//${window.location.hostname}:${port}/`);
-    } catch (err) {
-      setError(messageOf(err));
-      setOpening(false);
-    }
-  }
+  // Remember where the person is inside cryoSPARC. The frame is on this site,
+  // so its address can be read.
+  useEffect(() => {
+    if (!ready) return undefined;
+    const timer = setInterval(() => {
+      try {
+        const w = frame.current && frame.current.contentWindow;
+        if (!w) return;
+        const here = `${w.location.pathname}${w.location.search}`;
+        if (isKeepable(here) && here !== address) setAddress(here);
+      } catch (e) { /* the frame is between pages */ }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [ready, address, setAddress]);
 
   if (loading) return <div className="mff-loading">Loading...</div>;
   if (!allowed) return <div className="mff-empty">This page is not open to you.</div>;
 
   let body;
-  if (!status && !error) body = <div className="mff-loading">Loading...</div>;
-  else if (status && !status.hasAccount) {
-    body = <div className="mff-empty">You do not have a cryoSPARC account yet. Ask the facility to create one.</div>;
-  } else {
+  if (error) body = <div className="mff-error">{error}</div>;
+  else if (!ready) body = <div className="mff-loading">Opening cryoSPARC...</div>;
+  else {
+    const offset = coreApi.focusMode === true ? 60 : 120;
     body = (
-      <div>
-        {error && <div className="mff-error">{error}</div>}
-        {status && (
-          <button type="button" className="mff-btn mff-btn-primary" onClick={openCryosparc} disabled={opening}>
-            {opening ? 'Opening cryoSPARC...' : 'Open cryoSPARC'}
-          </button>
-        )}
-      </div>
+      <iframe
+        ref={frame}
+        title="cryoSPARC"
+        src={`${window.location.protocol}//${window.location.host}${startAt.current}`}
+        style={{ width: '100%', height: `calc(100vh - ${offset}px)`, border: 0 }}
+      />
     );
   }
 

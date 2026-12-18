@@ -15,7 +15,7 @@ test('the cookie line: host-only, Path=/, HttpOnly, SameSite=Lax, never Secure',
 
 function route(signIn) {
   const coreApi = { requirePage: () => (req, res, next) => next(), authenticateToken: (req, res, next) => next() };
-  const router = buildRouter(coreApi, { findAccount: async () => null, signIn, settings: readSettings({ WEB_URL: 'http://nusbf.ncl.ac.uk:61000' }) });
+  const router = buildRouter(coreApi, { signIn });
   return router.stack.find(l => l.route && l.route.path === '/open').route.stack.pop().handle;
 }
 
@@ -24,10 +24,10 @@ function fakeRes() {
   return res;
 }
 
-test('open answers with the cookie and the port, and nothing else of cryoSPARC', async () => {
+test('open answers with the cookie and nothing else of cryoSPARC', async () => {
   const res = fakeRes();
   await route({ openSession: async () => ({ ok: true, cookie: { name: 'cryosparc.session', value: 'v', maxAgeSeconds: 60 } }) })({ user: { id: 1 }, headers: {} }, res);
-  assert.deepEqual(res.body, { protocol: 'http:', port: 61000 });
+  assert.deepEqual(res.body, { ok: true });
   assert.match(res.headers['Set-Cookie'], /^cryosparc\.session=v; Path=\/; HttpOnly; SameSite=Lax/);
 });
 
