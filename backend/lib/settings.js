@@ -4,8 +4,8 @@
 const DEFAULTS = {
   // cryoSPARC's web server (sign-in, the app itself) and its command API.
   // Both are local to the server MFF runs on; 61002 is never exposed.
-  WEB_URL: 'http://localhost:61000',
-  API_URL: 'http://localhost:61002'
+  WEB_URL: 'http://127.0.0.1:61000',
+  API_URL: 'http://127.0.0.1:61002'
 };
 
 function readSettings(config) {

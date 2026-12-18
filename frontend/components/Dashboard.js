@@ -30,8 +30,9 @@ function Dashboard({ coreApi }) {
   if (loading) return <div className="mff-loading">Loading...</div>;
   if (!allowed) return <div className="mff-empty">This page is not open to you.</div>;
 
-  // Core's shared part for showing an application in a frame (name to be
-  // confirmed by mff-core; nothing of the sort is drawn by this module).
+  // Core's shared part for showing an application in a frame: it asks the
+  // module's ticket route for a ticket and shows cryoSPARC full page (the
+  // module draws no frame of its own).
   const EmbeddedApp = coreApi.ui && coreApi.ui.EmbeddedApp;
 
   let body;
@@ -42,7 +43,7 @@ function Dashboard({ coreApi }) {
   } else if (!EmbeddedApp) {
     body = <div className="mff-empty">Needs a newer MFF-core (the shared embedded-app part).</div>;
   } else {
-    body = <EmbeddedApp module={manifest.id} app="cryosparc" title="cryoSPARC" />;
+    body = <EmbeddedApp ticketPath={`${manifest.mountPath}/app-ticket`} to="/" title="cryoSPARC" offset={120} />;
   }
 
   return (

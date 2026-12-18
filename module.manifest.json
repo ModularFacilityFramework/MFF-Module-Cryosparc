@@ -1,7 +1,7 @@
 {
   "id": "cryosparc",
   "label": "cryoSPARC",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "tablePrefix": "cryosparc_",
   "mountPath": "/cryosparc",
   "backendEntry": "backend/index.js",
@@ -29,11 +29,11 @@
     },
     {
       "key": "WEB_URL",
-      "description": "cryoSPARC web server (default: http://localhost:61000)."
+      "description": "cryoSPARC web server (default: http://127.0.0.1:61000)."
     },
     {
       "key": "API_URL",
-      "description": "cryoSPARC command API (default: http://localhost:61002). Never expose it."
+      "description": "cryoSPARC command API (default: http://127.0.0.1:61002). Never expose it."
     }
   ]
 }
