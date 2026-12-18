@@ -1,7 +1,7 @@
 {
   "id": "cryosparc",
   "label": "cryoSPARC",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "tablePrefix": "cryosparc_",
   "mountPath": "/cryosparc",
   "backendEntry": "backend/index.js",
@@ -9,8 +9,31 @@
   "accessLevels": true,
   "pages": [
     {
-      "key": "overview",
-      "label": "Overview"
+      "key": "app",
+      "label": "cryoSPARC",
+      "openByDefault": true
+    }
+  ],
+  "requires": [
+    "cryoem"
+  ],
+  "config": [
+    {
+      "key": "ADMIN_PASSWORD",
+      "required": true,
+      "description": "cryoSPARC service account password: the plain CRYOSPARC_AUTH_SECRET (default: the licence ID, in cryosparc_master/config.sh). Used only to set a person's cryoSPARC password."
+    },
+    {
+      "key": "ADMIN_USER",
+      "description": "cryoSPARC service account name (default: cryosparc)."
+    },
+    {
+      "key": "WEB_URL",
+      "description": "cryoSPARC web server (default: http://localhost:61000)."
+    },
+    {
+      "key": "API_URL",
+      "description": "cryoSPARC command API (default: http://localhost:61002). Never expose it."
     }
   ]
 }

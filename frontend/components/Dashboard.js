@@ -1,76 +1,57 @@
-// This module's top-level content - the component actually passed to
-// registerDashboardTab/registerMenuPage in frontend/index.js. Renders inside
-// core's own Dashboard content wrapper (registerDashboardTab case) or inside
-// the persistent shell (registerMenuPage case) - either way core already
-// applies the outer page padding/background, so this component starts
-// directly with its own sub-tab bar, no full-page wrapper of its own and no
-// page heading (the tab already names the page). Colours are core's CSS
-// variables only, never hex, so dark mode comes for free - see
-// docs/MFF-Core_module-ui-guide.md, "Theme and layout" and "Colours".
+// The module's one page: cryoSPARC's own web app, full page, signed in as the
+// person (the module signs them in server-side; nobody types a cryoSPARC
+// password). The module registers ONE page (frontend/index.js).
 //
-// Add a new tab here for every real page/section this module grows -
-// OverviewTab is this module's one placeholder tab. A tab's key is also its page
-// key in module.manifest.json "pages" (lowercase, digits and _ only).
+// Access is core's: this page only asks which pages the person has.
 //
-// Access is decided on core's Access page and nowhere else: this file only asks
-// core which pages this user has. Never add a role list, setting or table of
-// your own for it - see README, "Access" (also how to check write access).
-import React from 'react';
+// The frame itself comes from core's shared embedded-app part (one-use ticket,
+// cookie, proxy on the apps address). Until core has it, the page says so.
+import React, { useEffect, useState } from 'react';
 import manifest from '../../module.manifest.json';
-import OverviewTab from './OverviewTab';
 
-const TABS = [
-  { key: 'overview', label: 'Overview', component: OverviewTab }
-];
-
-// Every tab key a user could have saved as their selected tab. Passed to
-// usePageState as its `validate` list, so a saved value that is no longer a
-// real tab (a tab removed from this module later) silently becomes the
-// default instead of an error.
-const TAB_KEYS = TABS.map(t => t.key);
+const PAGE_KEY = 'app';
 
 function Dashboard({ coreApi }) {
-  const { usePageState, useModuleAccess } = coreApi;
-  // pages: the declared pages this user has (null = none declared).
+  const { api, useModuleAccess } = coreApi;
   const { loading, pages } = useModuleAccess(manifest.id);
   const { HelpIcon } = coreApi.ui;
+  const [status, setStatus] = useState(null); // { hasAccount, name } once known
+  const [error, setError] = useState('');
 
-  // The selected tab is remembered per user (survives leaving the page, a
-  // reload and a logout) - see "usePageState" in docs/MFF-Core_module-core-api.md.
-  // Key shape: <moduleId>.<page>.<what>.
-  const [activeTab, setActiveTab] = usePageState(`${manifest.id}.dashboard.tab`, 'overview', TAB_KEYS);
+  const allowed = !pages || pages.includes(PAGE_KEY);
+
+  useEffect(() => {
+    if (loading || !allowed) return;
+    api.get('/cryosparc/status')
+      .then(res => setStatus(res.data))
+      .catch(err => setError(err.message));
+  }, [api, loading, allowed]);
 
   if (loading) return <div className="mff-loading">Loading...</div>;
-  const tabs = TABS.filter(t => !pages || pages.includes(t.key));
-  // A saved tab this user no longer has falls back to their first one.
-  const currentTab = tabs.find(t => t.key === activeTab) || tabs[0];
-  if (!currentTab) return <div className="mff-empty">No page of this module is open to you.</div>;
-  const ActiveComponent = currentTab.component;
+  if (!allowed) return <div className="mff-empty">This page is not open to you.</div>;
+
+  // Core's shared part for showing an application in a frame (name to be
+  // confirmed by mff-core; nothing of the sort is drawn by this module).
+  const EmbeddedApp = coreApi.ui && coreApi.ui.EmbeddedApp;
+
+  let body;
+  if (error) body = <div className="mff-error">{error}</div>;
+  else if (!status) body = <div className="mff-loading">Loading...</div>;
+  else if (!status.hasAccount) {
+    body = <div className="mff-empty">You do not have a cryoSPARC account yet. Ask the facility to create one.</div>;
+  } else if (!EmbeddedApp) {
+    body = <div className="mff-empty">Needs a newer MFF-core (the shared embedded-app part).</div>;
+  } else {
+    body = <EmbeddedApp module={manifest.id} app="cryosparc" title="cryoSPARC" />;
+  }
 
   return (
     <div>
-      {/* Core's shared sub-tab bar (ui-guide, "Shared styles"): the active tab
-          is marked with aria-selected, not a class. */}
       <div className="mff-tabs mff-subtabs" role="tablist">
-        {tabs.map(tab => (
-          <button
-            key={tab.key}
-            type="button"
-            role="tab"
-            aria-selected={tab.key === currentTab.key}
-            className="mff-tab"
-            onClick={() => setActiveTab(tab.key)}
-          >
-            {tab.label}
-          </button>
-        ))}
-        {/* The "?" sits at the right end of the bar: the page has no title.
-            Help for the inner tab shown: docs/help/<module id>/<tab key>.md.
-            Draws nothing until that page exists. */}
         <span className="mff-spacer" />
-        <HelpIcon module={manifest.id} page={currentTab.key} label={currentTab.label} />
+        <HelpIcon module={manifest.id} page={PAGE_KEY} label="cryoSPARC" />
       </div>
-      <ActiveComponent coreApi={coreApi} />
+      {body}
     </div>
   );
 }

@@ -1,0 +1,100 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createSignIn } = require('../lib/signIn');
+const { CryosparcError } = require('../lib/cryosparcClient');
+
+function setup(overrides = {}) {
+  const store = new Map();
+  const log = [];
+  const client = {
+    passwords: new Map(),
+    async setPassword(email, pw) { log.push(['set', email]); client.passwords.set(email, pw); },
+    async signIn(email, pw) {
+      log.push(['signIn', email]);
+      if (client.passwords.get(email) !== pw) throw new CryosparcError('bad_password', 'no');
+      return { cookie: { name: 'cryosparc.session', value: `c${log.length}` }, user: {} };
+    },
+    async signOut(cookie) { log.push(['signOut', cookie.value]); },
+    ...overrides.client
+  };
+  const secrets = {
+    get: async k => store.get(k) || null,
+    set: async (k, v) => { store.set(k, v); return true; }
+  };
+  let t = 1000;
+  const svc = createSignIn({
+    client, secrets, now: () => t,
+    findAccount: overrides.findAccount || (async () => ({ email: 'a@b.c', name: 'ann' })),
+    record: async (...a) => log.push(['record', ...a])
+  });
+  return { svc, store, log, client, tick: ms => { t += ms; } };
+}
+
+test('first sign-in sets a random password, keeps it encrypted-side, signs in', async () => {
+  const { svc, store, log } = setup();
+  const out = await svc.openSession({ id: 7 }, 'tok');
+  assert.equal(out.ok, true);
+  assert.equal(out.cookie.name, 'cryosparc.session');
+  const stored = JSON.parse(store.get('pw.7'));
+  assert.equal(stored.email, 'a@b.c');
+  assert.ok(stored.password.length >= 40);
+  assert.deepEqual(log.filter(l => l[0] === 'set' || l[0] === 'signIn').map(l => l[0]), ['set', 'signIn']);
+});
+
+test('a second open reuses the session and sets no new password', async () => {
+  const { svc, log } = setup();
+  await svc.openSession({ id: 7 }, 't');
+  const n = log.length;
+  await svc.openSession({ id: 7 }, 't');
+  assert.equal(log.length, n);
+});
+
+test('a new session is made after the cache time, with the same password', async () => {
+  const { svc, log, tick } = setup();
+  await svc.openSession({ id: 7 }, 't');
+  tick(7 * 3600 * 1000);
+  await svc.openSession({ id: 7 }, 't');
+  assert.equal(log.filter(l => l[0] === 'set').length, 1);
+  assert.equal(log.filter(l => l[0] === 'signIn').length, 2);
+});
+
+test('when cryoSPARC no longer accepts the stored password, one new one is set', async () => {
+  const { svc, client, log, tick } = setup();
+  await svc.openSession({ id: 7 }, 't');
+  client.passwords.set('a@b.c', 'changed behind our back');
+  tick(7 * 3600 * 1000);
+  const out = await svc.openSession({ id: 7 }, 't');
+  assert.equal(out.ok, true);
+  assert.equal(log.filter(l => l[0] === 'set').length, 2);
+});
+
+test('a changed account e-mail gets a new password for the new account', async () => {
+  let email = 'a@b.c';
+  const { svc, log, tick } = setup({ findAccount: async () => ({ email, name: 'x' }) });
+  await svc.openSession({ id: 7 }, 't');
+  email = 'new@b.c';
+  tick(1);
+  await svc.openSession({ id: 7 }, 't');
+  assert.deepEqual(log.filter(l => l[0] === 'set').map(l => l[1]), ['a@b.c', 'new@b.c']);
+});
+
+test('a person with no cryoSPARC account gets { ok: false } and nothing is set', async () => {
+  const { svc, log } = setup({ findAccount: async () => null });
+  assert.deepEqual(await svc.openSession({ id: 7 }, 't'), { ok: false, reason: 'no_account' });
+  assert.equal(log.length, 0);
+});
+
+test('two opens at once make one sign-in', async () => {
+  const { svc, log } = setup();
+  await Promise.all([svc.openSession({ id: 7 }, 't'), svc.openSession({ id: 7 }, 't')]);
+  assert.equal(log.filter(l => l[0] === 'signIn').length, 1);
+});
+
+test('closing the session signs out on cryoSPARC and forgets it', async () => {
+  const { svc, log } = setup();
+  await svc.openSession({ id: 7 }, 't');
+  await svc.closeSession(7);
+  assert.ok(log.some(l => l[0] === 'signOut'));
+  await svc.openSession({ id: 7 }, 't');
+  assert.equal(log.filter(l => l[0] === 'signIn').length, 2);
+});

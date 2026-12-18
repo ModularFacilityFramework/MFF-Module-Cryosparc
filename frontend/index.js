@@ -21,7 +21,6 @@ import manifest from '../module.manifest.json';
 //     viewers): no page padding, and Focus mode is on for the page.
 //   focus: true   - a normal page that benefits from the whole screen (Focus
 //     mode: the F key, Esc to leave).
-// The cryoSPARC page will be a viewer (set viewer: true when the iframe is built); for now it is a plain page, so it sets neither viewer nor focus.
 // To use core's theme from JavaScript (canvas, charts) read coreApi.theme.color,
 // in styles use var(--brand) etc. See README, Theme and layout.
 const ICON = 'Cs';
@@ -32,6 +31,8 @@ export function register(coreApi) {
     label: manifest.label,
     icon: ICON,
     component: () => <Dashboard coreApi={coreApi} />,
-    sidebarEntry: true
+    sidebarEntry: true,
+    pageKey: 'app',
+    viewer: true // full-page cryoSPARC: no padding, Focus mode on
   });
 }

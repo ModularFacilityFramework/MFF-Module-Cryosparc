@@ -2,12 +2,13 @@
   "name": "mff-module-cryosparc",
   "version": "0.1.0",
   "private": true,
-  "description": "MFF module: shows the facility cryoSPARC web app inside MFF, as a sub-tab of CryoEM, with automatic sign-in from the MFF login.",
+  "description": "MFF module: shows the facility cryoSPARC web app inside MFF, with automatic sign-in from the MFF login.",
   "engines": {
     "node": ">=20.0.0"
   },
   "scripts": {
-    "lint": "eslint backend frontend --ext .js"
+    "lint": "eslint backend frontend --ext .js",
+    "test": "node --test backend/test/*.test.js"
   },
   "dependencies": {
     "express": "^5.3.0",

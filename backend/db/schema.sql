@@ -1,20 +1,18 @@
 -- This module's own tables. No migrations, ever - this file is the single
--- source of truth for this module's schema, edited directly (same rule as
--- mff-core's own App_backend/install/schema.sql). Every table MUST be
--- prefixed with module.manifest.json's tablePrefix ("cryosparc_" -
--- rename both together if you rename the module).
+-- source of truth for this module's schema, edited directly. Every table MUST
+-- be prefixed with module.manifest.json's tablePrefix ("cryosparc_").
 --
--- Imported by mff-core's own moduleDatabaseProvisioner.js, against this
--- module's own dedicated database (mff_module_<id>) created for it at
--- Install/Update time - see docs/coreApi.md's database section.
+-- Imported by mff-core's moduleDatabaseProvisioner.js into this module's own
+-- database (mff_module_<id>).
+--
+-- The module keeps no passwords here: each person's cryoSPARC password is in
+-- core's encrypted store (coreApi.secrets). This table only records who was
+-- linked to which cryoSPARC account and when, for support.
 
-CREATE TABLE IF NOT EXISTS cryosparc_things (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(255) NOT NULL,
-  owner_id BIGINT NOT NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  KEY idx_owner_id (owner_id)
-  -- No FK to setup_users(id) here on purpose: this file is imported into this
-  -- module's own dedicated database (see above), which has no setup_users
-  -- table at all - that table lives in core's own database.
+CREATE TABLE IF NOT EXISTS cryosparc_links (
+  user_id BIGINT NOT NULL PRIMARY KEY,
+  cryosparc_email VARCHAR(255) NOT NULL,
+  password_set_at TIMESTAMP NULL,
+  last_sign_in_at TIMESTAMP NULL
+  -- No FK to setup_users(id): that table is in core's own database.
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
