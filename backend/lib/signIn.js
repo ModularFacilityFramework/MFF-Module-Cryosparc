@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const { CryosparcError } = require('./cryosparcClient');
 
 const SESSION_CACHE_MS = 6 * 60 * 60 * 1000; // cryoSPARC's own cookie lives 30 days
+const CHECK_EVERY_MS = 30 * 1000; // how often a live session is asked "still signed in?"
 
 const newPassword = () => crypto.randomBytes(32).toString('base64url');
 
@@ -41,8 +42,10 @@ function createSignIn({ client, secrets, findAccount, record = async () => {}, n
     if (!account || !account.email) return { ok: false, reason: 'no_account' };
     const email = account.email;
 
+    // A cached session is used only if cryoSPARC still says it is signed in.
     const cached = cache.get(user.id);
-    if (cached && cached.email === email && now() - cached.at < SESSION_CACHE_MS) {
+    if (cached && cached.email === email && now() - cached.at < SESSION_CACHE_MS && await client.isValid(cached.cookie)) {
+      cached.checkedAt = now();
       return { ok: true, cookie: cached.cookie, account };
     }
 
@@ -63,7 +66,7 @@ function createSignIn({ client, secrets, findAccount, record = async () => {}, n
         throw err;
       }
     }
-    cache.set(user.id, { cookie: result.cookie, email, at: now() });
+    cache.set(user.id, { cookie: result.cookie, email, at: now(), checkedAt: now() });
     await record(user.id, email, 'sign_in');
     return { ok: true, cookie: result.cookie, account };
   }
@@ -90,21 +93,31 @@ function createSignIn({ client, secrets, findAccount, record = async () => {}, n
       const again = await renew(userId, stored.email);
       result = await client.signIn(again.email, again.password);
     }
-    cache.set(userId, { cookie: result.cookie, email: stored.email, at: now() });
+    cache.set(userId, { cookie: result.cookie, email: stored.email, at: now(), checkedAt: now() });
     await record(userId, stored.email, 'sign_in');
     return result.cookie;
   }
 
-  // The cookie to send to cryoSPARC for this person right now; signs in again
-  // when there is none (or it is older than the cache time or was dropped).
-  function cookieFor(userId) {
+  // The cookie to send to cryoSPARC for this person right now. A live session
+  // is asked "still signed in?" at most every 30 s; if cryoSPARC says no (the
+  // session was lost or ended there), or the cache time ran out, sign in again
+  // from the stored password.
+  async function cookieFor(userId) {
     const cached = cache.get(userId);
-    if (cached && now() - cached.at < SESSION_CACHE_MS) return Promise.resolve(cached.cookie);
+    if (cached && now() - cached.at < SESSION_CACHE_MS) {
+      if (now() - cached.checkedAt < CHECK_EVERY_MS) return cached.cookie;
+      if (await client.isValid(cached.cookie)) { cached.checkedAt = now(); return cached.cookie; }
+      cache.delete(userId);
+    }
     const running = pending.get(userId);
-    if (running) return running.then(r => (r && r.ok ? r.cookie : null));
+    if (running) {
+      const r = await running;
+      return r && r.ok ? r.cookie : null;
+    }
     const p = refresh(userId).then(cookie => (cookie ? { ok: true, cookie } : null)).finally(() => pending.delete(userId));
     pending.set(userId, p);
-    return p.then(r => (r ? r.cookie : null));
+    const r = await p;
+    return r ? r.cookie : null;
   }
 
   // The session is known to be gone (the person logged out inside cryoSPARC):

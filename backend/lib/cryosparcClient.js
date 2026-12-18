@@ -1,5 +1,6 @@
 // The only code that talks to cryoSPARC (v5.1.2). Two servers, both local:
-//   web  (WEB_URL, :61000): POST /login -> `cryosparc.session` cookie; POST /logout.
+//   web  (WEB_URL, :61000): POST /api/auth/login -> `cryosparc.session` cookie;
+//        GET /api/auth/user (is the session still signed in); POST /api/auth/logout.
 //   API  (API_URL, :61002): REST. There is no admin "set password" route, so a
 //        person's password is set with the reset flow (request_reset_password,
 //        read the token as the service account, reset_password).
@@ -46,30 +47,18 @@ function createClient(settings, fetchImpl = fetch) {
     }
   }
 
-  async function postLogin(email, password) {
-    const res = await call(`${settings.webUrl}/login`, {
+  // Signs one person in on the web server: POST /api/auth/login with the
+  // SHA-256 hex of the password (what cryoSPARC's own page sends).
+  async function signIn(email, password) {
+    const res = await call(`${settings.webUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password: sha256Hex(password) })
     });
-    return res;
-  }
-
-  // Signs one person in on the web server. cryoSPARC stores bcrypt of the
-  // SHA-256 hex, and the browser app is expected to send the hex: hex first,
-  // then the plain text if the server says "Incorrect password" (inferred from
-  // the code, not yet proven live).
-  async function signIn(email, password) {
-    let res = await postLogin(email, sha256Hex(password));
     if (res.status === 401) {
       let message = '';
       try { message = (await res.json()).message || ''; } catch (e) { /* no body */ }
-      if (/incorrect password/i.test(message)) {
-        res = await postLogin(email, password);
-      }
-      if (res.status === 401) {
-        throw new CryosparcError(/not found/i.test(message) ? 'no_user' : 'bad_password', 'cryoSPARC refused the sign-in');
-      }
+      throw new CryosparcError(/not found/i.test(message) ? 'no_user' : 'bad_password', 'cryoSPARC refused the sign-in');
     }
     if (!res.ok) throw new CryosparcError('unavailable', `cryoSPARC sign-in answered ${res.status}`);
     const cookie = sessionCookieFrom(res);
@@ -81,11 +70,24 @@ function createClient(settings, fetchImpl = fetch) {
 
   async function signOut(cookie) {
     try {
-      await call(`${settings.webUrl}/logout`, {
+      await call(`${settings.webUrl}/api/auth/logout`, {
         method: 'POST',
-        headers: { Cookie: `${cookie.name}=${cookie.value}` }
+        headers: { Cookie: `${cookie.name}=${cookie.value}`, 'Content-Type': 'application/json' },
+        body: '{}'
       });
     } catch (e) { /* the session ends by itself */ }
+  }
+
+  // Is this still a signed-in session? GET /api/auth/user changes nothing:
+  // 200 when signed in, 401 when not. Any other answer (cryoSPARC down) is
+  // "unknown" and counts as still valid, so a hiccup never forces a new sign-in.
+  async function isValid(cookie) {
+    try {
+      const res = await call(`${settings.webUrl}/api/auth/user`, {
+        headers: { Cookie: `${cookie.name}=${cookie.value}` }
+      });
+      return res.status !== 401;
+    } catch (e) { return true; }
   }
 
   async function adminToken() {
@@ -120,7 +122,7 @@ function createClient(settings, fetchImpl = fetch) {
     if (!res.ok) throw new CryosparcError('refused', 'cryoSPARC refused the new password');
   }
 
-  return { signIn, signOut, setPassword };
+  return { signIn, signOut, setPassword, isValid };
 }
 
 module.exports = { createClient, CryosparcError, sha256Hex, sessionCookieFrom, SESSION_COOKIE };

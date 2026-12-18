@@ -14,28 +14,16 @@ function res(status, { json, cookies = [], text } = {}) {
   };
 }
 
-test('signIn sends the SHA-256 hex first and returns the session cookie', async () => {
+test('signIn sends the SHA-256 hex and returns the session cookie', async () => {
   const calls = [];
   const client = createClient(settings, async (url, init) => {
     calls.push({ url, body: init.body && JSON.parse(init.body) });
     return res(200, { json: { user: { id: 'u1' } }, cookies: ['cryosparc.session=abc.def; Max-Age=2592000; Path=/; HttpOnly'] });
   });
   const out = await client.signIn('a@b.c', 'pw');
-  assert.equal(calls[0].url, 'http://web/login');
+  assert.equal(calls[0].url, 'http://web/api/auth/login');
   assert.equal(calls[0].body.password, sha256Hex('pw'));
   assert.deepEqual(out.cookie, { name: 'cryosparc.session', value: 'abc.def', maxAgeSeconds: 2592000 });
-});
-
-test('signIn falls back to the plain password on "Incorrect password"', async () => {
-  const sent = [];
-  const client = createClient(settings, async (url, init) => {
-    const pw = JSON.parse(init.body).password;
-    sent.push(pw);
-    if (pw === 'pw') return res(200, { json: {}, cookies: ['cryosparc.session=x'] });
-    return res(401, { json: { message: 'Incorrect password' } });
-  });
-  await client.signIn('a@b.c', 'pw');
-  assert.deepEqual(sent, [sha256Hex('pw'), 'pw']);
 });
 
 test('signIn reports a wrong password and an unknown user', async () => {
@@ -80,4 +68,20 @@ test('setPassword refuses without the service account password', async () => {
 
 test('sessionCookieFrom ignores other cookies', () => {
   assert.equal(sessionCookieFrom(res(200, { cookies: ['other=1'] })), null);
+});
+
+test('signOut posts to /api/auth/logout with the cookie', async () => {
+  let seen;
+  const client = createClient(settings, async (url, init) => { seen = { url, init }; return res(200); });
+  await client.signOut({ name: 'cryosparc.session', value: 'v' });
+  assert.equal(seen.url, 'http://web/api/auth/logout');
+  assert.equal(seen.init.headers.Cookie, 'cryosparc.session=v');
+});
+
+test('isValid: 200 yes, 401 no, an unreachable cryoSPARC counts as still valid', async () => {
+  const cookie = { name: 'cryosparc.session', value: 'v' };
+  assert.equal(await createClient(settings, async () => res(200)).isValid(cookie), true);
+  assert.equal(await createClient(settings, async () => res(401)).isValid(cookie), false);
+  assert.equal(await createClient(settings, async () => { throw new Error('down'); }).isValid(cookie), true);
+  assert.equal(await createClient(settings, async () => res(502)).isValid(cookie), true);
 });

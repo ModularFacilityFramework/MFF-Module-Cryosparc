@@ -35,7 +35,7 @@ function createPrepare(signIn) {
 function createUpstream(signIn) {
   return async function upstream({ user, req, path }) {
     const method = String((req && req.method) || '').toUpperCase();
-    if (method === 'POST' && /^\/logout\/?$/i.test(String(path || ''))) {
+    if (method === 'POST' && /^\/api\/auth\/(keycloak-)?logout\/?$/i.test(String(path || ''))) {
       signIn.invalidate(user.id);
       return null;
     }
@@ -47,6 +47,26 @@ function createUpstream(signIn) {
       return null;
     }
     return cookie ? { cookies: { [SESSION_COOKIE]: cookie.value } } : null;
+  };
+}
+
+// Runs AFTER cryoSPARC answers 401, 403 or a redirect. A 401 or a redirect to
+// its /login page means the session was lost: sign in again from the MFF-held
+// password and have core ask once more with the new cookie, so the person never
+// sees cryoSPARC's sign-in page. Anything else (a 403 for a project that is not
+// theirs) is passed on as it is.
+function createUpstreamResponse(signIn) {
+  const toLogin = location => /^(https?:\/\/[^/]+)?\/login(\/|\?|#|$)/i.test(String(location || ''));
+  return async function upstreamResponse({ user, status, location }) {
+    if (!(status === 401 || (status >= 300 && status < 400 && toLogin(location)))) return null;
+    try {
+      signIn.invalidate(user.id);
+      const cookie = await signIn.cookieFor(user.id);
+      return cookie ? { retryWith: { cookies: { [SESSION_COOKIE]: cookie.value } } } : null;
+    } catch (err) {
+      console.error('[cryosparc] could not renew the cryoSPARC session:', err.code || '', err.message);
+      return null;
+    }
   };
 }
 
@@ -63,9 +83,10 @@ function registerEmbeddedApp(coreApi, { router, settings, signIn }) {
     cookies: 'hold',
     prepare: createPrepare(signIn),
     upstream: createUpstream(signIn),
+    upstreamResponse: createUpstreamResponse(signIn),
     page: 'app',
     label: 'cryoSPARC'
   });
 }
 
-module.exports = { createPrepare, createUpstream, registerEmbeddedApp, NO_ACCOUNT };
+module.exports = { createPrepare, createUpstream, createUpstreamResponse, registerEmbeddedApp, NO_ACCOUNT };
