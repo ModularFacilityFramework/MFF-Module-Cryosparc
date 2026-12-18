@@ -14,6 +14,11 @@ import manifest from '../../module.manifest.json';
 
 const PAGE_KEY = 'app';
 const START = '/browse';
+const MAX_RENEWALS = 3; // sign-ins in a row that cryoSPARC does not accept
+
+// cryoSPARC's own sign-in page. Nobody sees it: it is never kept as the address,
+// and when the frame lands on it the page signs in again (see below).
+const isLoginPage = path => /^\/login(\/|\?|#|$)/i.test(path);
 
 const messageOf = err => (err && err.response && err.response.data && err.response.data.error)
   || 'MFF could not reach its own server to open cryoSPARC. Try again in a minute.';
@@ -26,7 +31,7 @@ const mffPrefix = () => {
 };
 
 const isKeepable = value => {
-  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value === '/') return false;
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value === '/' || isLoginPage(value)) return false;
   const prefix = mffPrefix();
   return !(prefix && (value === prefix || value.startsWith(`${prefix}/`) || value.startsWith(`${prefix}?`)));
 };
@@ -40,6 +45,8 @@ function Dashboard({ coreApi }) {
   const [error, setError] = useState('');
   const frame = useRef(null);
   const addressNow = useRef(address); // the saved address as of the latest render
+  const renewing = useRef(false);
+  const renewals = useRef(0);
   const startAt = useRef(START); // the frame's first address, taken when it loads; later moves are the frame's own
   addressNow.current = address;
 
@@ -54,20 +61,42 @@ function Dashboard({ coreApi }) {
     return () => { live = false; };
   }, [api, loading, allowed]);
 
-  // Remember where the person is inside cryoSPARC. The frame is on this site,
-  // so its address can be read.
+  // Watch the frame once a second (it is on this site, so its address can be
+  // read). Remember where the person is inside cryoSPARC. If it is on cryoSPARC's
+  // sign-in page (the session ended, or the person logged out there), sign in
+  // again and reload the frame at the last saved address.
   useEffect(() => {
     if (!ready) return undefined;
-    const timer = setInterval(() => {
+    const timer = setInterval(async () => {
       try {
         const w = frame.current && frame.current.contentWindow;
         if (!w) return;
-        const here = `${w.location.pathname}${w.location.search}`;
-        if (isKeepable(here) && here !== address) setAddress(here);
+        const path = w.location.pathname;
+        const here = `${path}${w.location.search}`;
+        if (isLoginPage(path)) {
+          if (renewing.current) return;
+          if (renewals.current >= MAX_RENEWALS) {
+            setError('cryoSPARC keeps asking for a sign-in and does not accept the one MFF gives. Tell an administrator.');
+            return;
+          }
+          renewing.current = true;
+          renewals.current += 1;
+          try {
+            await api.post('/cryosparc/open', {});
+            w.location.replace(`${window.location.protocol}//${window.location.host}${addressNow.current}`);
+          } catch (err) {
+            setError(messageOf(err));
+          } finally {
+            renewing.current = false;
+          }
+          return;
+        }
+        if (here && !here.startsWith('blank')) renewals.current = 0; // a real page: signed in
+        if (isKeepable(here) && here !== addressNow.current) setAddress(here);
       } catch (e) { /* the frame is between pages */ }
     }, 1000);
     return () => clearInterval(timer);
-  }, [ready, address, setAddress]);
+  }, [ready, api, setAddress]);
 
   if (loading) return <div className="mff-loading">Loading...</div>;
   if (!allowed) return <div className="mff-empty">This page is not open to you.</div>;
