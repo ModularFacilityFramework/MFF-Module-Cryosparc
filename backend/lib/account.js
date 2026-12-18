@@ -1,17 +1,19 @@
 // Which cryoSPARC account belongs to an MFF person: the same answer CryoEM
-// already uses (its user-name mapping with its fixes). This module keeps no
-// second copy; it asks `cryoem` through core (coreApi.callModule).
+// already uses (same user name, else e-mail, then its hand fixes). This module
+// keeps no second copy; it asks `cryoem` through core (coreApi.callModule).
+// CryoEM accepts the call only when it is delegated from this module.
 const CRYOEM_ROUTE = '/external/cryosparc-account';
 
 function createAccountFinder(coreApi) {
-  // Returns { email, name } or null (no account / no answer).
+  // Returns { email, name, login } or null (the person has no account).
+  // Throws when CryoEM or cryoSPARC cannot be reached, so the caller can say
+  // "try again" instead of "no account".
   return async function findAccount(user, token) {
     const res = await coreApi.callModule(token, 'cryoem', 'GET', CRYOEM_ROUTE);
-    if (!res.ok || !res.data) return null;
+    if (!res.ok) throw new Error(`cryoem answered ${res.status}: ${res.error}`);
     const d = res.data;
-    const email = d.cryosparcEmail || d.email;
-    if (!email) return null;
-    return { email: String(email), name: d.cryosparcName || d.name || '' };
+    if (!d || d.found !== true || !d.cryosparcEmail) return null;
+    return { email: String(d.cryosparcEmail), name: d.cryosparcName || '', login: d.cryosparcLogin || '' };
   };
 }
 
