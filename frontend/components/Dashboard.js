@@ -24,7 +24,7 @@ function Dashboard({ coreApi }) {
     if (loading || !allowed) return;
     api.get('/cryosparc/status')
       .then(res => setStatus(res.data))
-      .catch(err => setError(err.message));
+      .catch(err => setError((err.response && err.response.data && err.response.data.error) || 'MFF could not reach its own server to check your cryoSPARC account. Try again in a minute.'));
   }, [api, loading, allowed]);
 
   if (loading) return <div className="mff-loading">Loading...</div>;
@@ -41,7 +41,7 @@ function Dashboard({ coreApi }) {
   else if (!status.hasAccount) {
     body = <div className="mff-empty">You do not have a cryoSPARC account yet. Ask the facility to create one.</div>;
   } else if (!EmbeddedApp) {
-    body = <div className="mff-empty">Needs a newer MFF-core (the shared embedded-app part).</div>;
+    body = <div className="mff-empty">This page needs a newer MFF-core (version 0.1.417 or later, with its shared embedded-app part). Tell an administrator.</div>;
   } else {
     body = <EmbeddedApp ticketPath={`${manifest.mountPath}/app-ticket`} to="/" title="cryoSPARC" offset={120} />;
   }

@@ -1,7 +1,7 @@
 {
   "id": "cryosparc",
   "label": "cryoSPARC",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "tablePrefix": "cryosparc_",
   "mountPath": "/cryosparc",
   "backendEntry": "backend/index.js",
@@ -19,21 +19,8 @@
   ],
   "config": [
     {
-      "key": "ADMIN_PASSWORD",
-      "required": true,
-      "description": "cryoSPARC service account password: the plain CRYOSPARC_AUTH_SECRET (default: the licence ID, in cryosparc_master/config.sh). Used only to set a person's cryoSPARC password."
-    },
-    {
-      "key": "ADMIN_USER",
-      "description": "cryoSPARC service account name (default: cryosparc)."
-    },
-    {
       "key": "WEB_URL",
-      "description": "cryoSPARC web server (default: http://127.0.0.1:61000)."
-    },
-    {
-      "key": "API_URL",
-      "description": "cryoSPARC command API (default: http://127.0.0.1:61002). Never expose it."
+      "description": "cryoSPARC web server (default: http://127.0.0.1:61000). It must run on the same server as MFF: MFF finds cryoSPARC's install folder from the program that listens on this address."
     }
   ]
 }

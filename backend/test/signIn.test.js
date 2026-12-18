@@ -8,7 +8,6 @@ function setup(overrides = {}) {
   const log = [];
   const client = {
     passwords: new Map(),
-    async setPassword(email, pw) { log.push(['set', email]); client.passwords.set(email, pw); },
     async signIn(email, pw) {
       log.push(['signIn', email]);
       if (client.passwords.get(email) !== pw) throw new CryosparcError('bad_password', 'no');
@@ -25,7 +24,8 @@ function setup(overrides = {}) {
   };
   let t = 1000;
   const svc = createSignIn({
-    client, secrets, now: () => t,
+    client, secrets,
+    setPassword: overrides.setPassword || (async (email, pw) => { log.push(['set', email]); client.passwords.set(email, pw); }), now: () => t,
     findAccount: overrides.findAccount || (async () => ({ email: 'a@b.c', name: 'ann' })),
     record: async (...a) => log.push(['record', ...a])
   });
@@ -156,4 +156,28 @@ test('cookieFor asks cryoSPARC at most every 30 s, and renews a lost session', a
   const c = await svc.cookieFor(7);
   assert.ok(c);
   assert.equal(log.filter(l => l[0] === 'signIn').length, 2);
+});
+
+test('a password that cannot be kept is a setup fault', async () => {
+  const noStore = createSignIn({
+    client: {}, setPassword: async () => {},
+    secrets: { get: async () => null, set: async () => false },
+    findAccount: async () => ({ email: 'a@b.c' })
+  });
+  await assert.rejects(noStore.openSession({ id: 1 }, 't'), e => e.code === 'no_store');
+});
+
+test('a core without the secret store is a setup fault, and nothing is set', async () => {
+  const log = [];
+  const svc = createSignIn({
+    client: {}, setPassword: async () => log.push('set'), secrets: undefined,
+    findAccount: async () => ({ email: 'a@b.c' })
+  });
+  await assert.rejects(svc.openSession({ id: 1 }, 't'), e => e.code === 'no_store');
+  assert.deepEqual(log, []);
+});
+
+test('a failure while setting the password reaches the caller as it is', async () => {
+  const { svc } = setup({ setPassword: async () => { throw new CryosparcError('not_running', 'down'); } });
+  await assert.rejects(svc.openSession({ id: 1 }, 't'), e => e.code === 'not_running');
 });

@@ -4,23 +4,24 @@
 // encrypted store (coreApi.secrets, key `pw.<userId>`), together with the
 // e-mail it was set for. It is never shown, logged or sent to a browser. To
 // open cryoSPARC: find the person's cryoSPARC account (CryoEM's mapping),
-// make sure the stored password is the one set on that account, sign in on
-// cryoSPARC's web server, and hand the `cryosparc.session` cookie back.
+// make sure the stored password is the one set on that account (set with
+// cryoSPARC's own command, see passwordSetter.js), sign in on cryoSPARC's web server, and hand the `cryosparc.session` cookie back.
 const crypto = require('crypto');
-const { CryosparcError } = require('./cryosparcClient');
+const { CryosparcError } = require('./errors');
 
 const SESSION_CACHE_MS = 6 * 60 * 60 * 1000; // cryoSPARC's own cookie lives 30 days
 const CHECK_EVERY_MS = 30 * 1000; // how often a live session is asked "still signed in?"
 
 const newPassword = () => crypto.randomBytes(32).toString('base64url');
 
-function createSignIn({ client, secrets, findAccount, record = async () => {}, now = Date.now }) {
+function createSignIn({ client, setPassword, secrets, findAccount, record = async () => {}, now = Date.now }) {
   const cache = new Map(); // userId -> { cookie, email, at }
   const pending = new Map(); // userId -> Promise: one sign-in at a time per person
 
   const key = userId => `pw.${userId}`;
 
   async function readStored(userId) {
+    if (!secrets || typeof secrets.get !== 'function') throw new CryosparcError('no_store', 'coreApi.secrets is missing');
     const raw = await secrets.get(key(userId));
     if (!raw) return null;
     try {
@@ -30,9 +31,13 @@ function createSignIn({ client, secrets, findAccount, record = async () => {}, n
   }
 
   async function renew(userId, email) {
+    // Nothing is changed on cryoSPARC unless the new password can be kept.
+    if (!secrets || typeof secrets.set !== 'function') throw new CryosparcError('no_store', 'coreApi.secrets is missing');
     const password = newPassword();
-    await client.setPassword(email, password);
-    await secrets.set(key(userId), JSON.stringify({ email, password }));
+    await setPassword(email, password);
+    if (await secrets.set(key(userId), JSON.stringify({ email, password })) !== true) {
+      throw new CryosparcError('no_store', 'coreApi.secrets.set did not save');
+    }
     await record(userId, email, 'password_set');
     return { email, password };
   }

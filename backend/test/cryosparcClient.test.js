@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createClient, sha256Hex, sessionCookieFrom, CryosparcError } = require('../lib/cryosparcClient');
 
-const settings = { webUrl: 'http://web', apiUrl: 'http://api', adminUser: 'cryosparc', adminPassword: 'secret' };
+const settings = { webUrl: 'http://web' };
 
 function res(status, { json, cookies = [], text } = {}) {
   const headers = new Headers();
@@ -32,38 +32,13 @@ test('signIn reports a wrong password and an unknown user', async () => {
   await assert.rejects(mk('User not found').signIn('a@b.c', 'pw'), e => e.code === 'no_user');
 });
 
-test('signIn says unavailable when cryoSPARC does not answer or sends no cookie', async () => {
+test('signIn tells apart: no answer, an error answer, and an answer with no cookie', async () => {
   await assert.rejects(createClient(settings, async () => { throw new Error('down'); }).signIn('a@b.c', 'p'),
     e => e instanceof CryosparcError && e.code === 'unavailable');
   await assert.rejects(createClient(settings, async () => res(200, { json: {} })).signIn('a@b.c', 'p'),
+    e => e.code === 'no_cookie');
+  await assert.rejects(createClient(settings, async () => res(502)).signIn('a@b.c', 'p'),
     e => e.code === 'unavailable');
-});
-
-test('setPassword runs the reset flow with the service account', async () => {
-  const seen = [];
-  const client = createClient(settings, async (url, init = {}) => {
-    seen.push(`${init.method || 'GET'} ${url.replace(/token=.*/, 'token=T')}`);
-    if (url.endsWith('/token')) {
-      assert.match(init.body, new RegExp(`password=${sha256Hex('secret')}`));
-      return res(200, { json: { access_token: 'adm' } });
-    }
-    if (url.includes(':request_reset_password')) return res(204);
-    if (url.includes(':reset_password')) {
-      assert.equal(JSON.parse(init.body).password, sha256Hex('newpw'));
-      assert.match(url, /token=ABCD$/);
-      return res(204);
-    }
-    assert.equal(init.headers.Authorization, 'Bearer adm');
-    return res(200, { json: { reset_token: 'ABCD' } });
-  });
-  await client.setPassword('a@b.c', 'newpw');
-  assert.equal(seen.length, 4);
-  assert.ok(seen[0].endsWith('/token'));
-});
-
-test('setPassword refuses without the service account password', async () => {
-  const client = createClient({ ...settings, adminPassword: '' }, async () => res(200));
-  await assert.rejects(client.setPassword('a@b.c', 'p'), e => e.code === 'refused');
 });
 
 test('sessionCookieFrom ignores other cookies', () => {

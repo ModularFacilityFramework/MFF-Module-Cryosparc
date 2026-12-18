@@ -13,6 +13,14 @@ test('found: false is no account', async () => {
   assert.equal(await finder({ ok: true, status: 200, data: { found: false, mffUsername: 'x' } })({ id: 1 }, 't'), null);
 });
 
-test('an unreadable cryoSPARC is an error, not "no account"', async () => {
-  await assert.rejects(finder({ ok: false, status: 503, data: { error: 'down' }, error: 'down' })({ id: 1 }, 't'), /503/);
+const codeOf = async result => {
+  try { await finder(result)({ id: 1 }, 't'); } catch (e) { return e.code; }
+  return null;
+};
+
+test('CryoEM not installed, refusing, or unable to read cryoSPARC are three different faults', async () => {
+  assert.equal(await codeOf({ ok: false, status: 404, notInstalled: true, error: 'x' }), 'cryoem_missing');
+  assert.equal(await codeOf({ ok: false, status: 403, error: 'no' }), 'cryoem_refused');
+  assert.equal(await codeOf({ ok: false, status: 503, error: 'down' }), 'cryoem_unreadable');
+  assert.equal(await codeOf({ ok: false, status: 0, error: 'network' }), 'cryoem_unreadable');
 });

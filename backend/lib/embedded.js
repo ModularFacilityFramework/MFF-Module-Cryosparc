@@ -7,12 +7,12 @@
 // holds cryoSPARC's cookie. `prepare` runs once per ticket, i.e. each time the
 // page opens, so the cookie is fresh each time.
 const { SESSION_COOKIE } = require('./cryosparcClient');
+const { refusal } = require('./errors');
 
 const NO_ACCOUNT = 'You do not have a cryoSPARC account yet. Ask the facility to create one.';
 
-function refusal(status, message) {
-  return Object.assign(new Error(message), { status });
-}
+// A person with no cryoSPARC account is not a fault: they are told what to ask for.
+const noAccount = () => Object.assign(new Error(NO_ACCOUNT), { status: 403 });
 
 function createPrepare(signIn) {
   return async function prepare({ user, req }) {
@@ -20,10 +20,11 @@ function createPrepare(signIn) {
     try {
       out = await signIn.openSession(user, req.headers.authorization);
     } catch (err) {
-      console.error('[cryosparc] sign-in failed:', err.code || '', err.message);
-      throw refusal(503, 'cryoSPARC could not be opened. Try again in a moment.');
+      // The page says exactly what is wrong (errors.js); the detail is only logged.
+      console.error('[cryosparc] sign-in failed:', err.code || 'unexpected', err.message);
+      throw refusal(err);
     }
-    if (!out.ok) throw refusal(403, NO_ACCOUNT);
+    if (!out.ok) throw noAccount();
     return { cookies: { [SESSION_COOKIE]: out.cookie.value } };
   };
 }

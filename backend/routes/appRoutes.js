@@ -2,7 +2,7 @@
 // embedded-app part (see ../index.js); this file only answers the question the
 // page asks first: does this person have a cryoSPARC account?
 const express = require('express');
-const fail = require('../utils/fail');
+const { explain } = require('../lib/errors');
 
 module.exports = function buildRouter(coreApi, { findAccount }) {
   const router = express.Router();
@@ -10,12 +10,15 @@ module.exports = function buildRouter(coreApi, { findAccount }) {
   const app = coreApi.requirePage('app');
 
   // GET /api/cryosparc/status -> { hasAccount: boolean, name }
+  // On a fault: { error: <plain words> } with 503 (passes by itself) or 409 (needs fixing).
   router.get('/status', coreApi.authenticateToken, app, async (req, res) => {
     try {
       const account = await findAccount(req.user, req.headers.authorization);
       res.json({ hasAccount: !!account, name: account ? account.name : '' });
     } catch (err) {
-      fail(res, 'Failed to look up the cryoSPARC account', err);
+      console.error('[cryosparc] account lookup failed:', err.code || 'unexpected', err.message);
+      const { status, message } = explain(err);
+      res.status(status).json({ error: message });
     }
   });
 

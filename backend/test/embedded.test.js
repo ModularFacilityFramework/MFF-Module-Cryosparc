@@ -14,12 +14,28 @@ test('prepare refuses a person with no account, with the plain message', async (
   await assert.rejects(prepare({ user: { id: 1 }, req }), e => e.status === 403 && e.message === NO_ACCOUNT);
 });
 
-test('prepare says "try again" when cryoSPARC or cryoem fails, with no details', async () => {
-  const prepare = createPrepare({ openSession: async () => { throw new Error('secret detail at 10.0.0.1'); } });
-  const orig = console.error; console.error = () => {};
-  try {
-    await assert.rejects(prepare({ user: { id: 1 }, req }), e => e.status === 503 && !/10\.0/.test(e.message));
-  } finally { console.error = orig; }
+function quiet(fn) { const o = console.error; console.error = () => {}; return fn().finally(() => { console.error = o; }); }
+const failing = err => createPrepare({ openSession: async () => { throw err; } });
+
+test('prepare says "try again" only for cryoSPARC being down or busy, with no details', async () => {
+  const { CryosparcError } = require('../lib/errors');
+  for (const code of ['not_running', 'unavailable', 'command_timeout', 'cryoem_unreadable']) {
+    await quiet(() => assert.rejects(failing(new CryosparcError(code, 'detail at 10.0.0.1'))({ user: { id: 1 }, req }),
+      e => e.status === 503 && /Try again/.test(e.message) && !/10\.0/.test(e.message)));
+  }
+});
+
+test('prepare says exactly what is missing for a setup fault, and never "try again"', async () => {
+  const { CryosparcError, MESSAGES } = require('../lib/errors');
+  for (const code of Object.keys(MESSAGES).filter(c => MESSAGES[c][0] === 409)) {
+    await quiet(() => assert.rejects(failing(new CryosparcError(code, 'SECRETDETAIL at 10.0.0.1', { email: 'a@b.c', status: 403 }))({ user: { id: 1 }, req }),
+      e => e.status === 409 && !/Try again/i.test(e.message) && !/10\.0|SECRETDETAIL/.test(e.message) && /administrator|facility/i.test(e.message)));
+  }
+});
+
+test('prepare says an unexpected error is unexpected, not temporary', async () => {
+  await quiet(() => assert.rejects(failing(new TypeError('x is undefined'))({ user: { id: 1 }, req }),
+    e => e.status === 409 && /unexpected/.test(e.message) && !/Try again/i.test(e.message) && !/undefined/.test(e.message)));
 });
 
 test('registers the app at the root with the cookie held on the server', () => {
