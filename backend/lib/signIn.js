@@ -76,6 +76,41 @@ function createSignIn({ client, secrets, findAccount, record = async () => {}, n
     return p;
   }
 
+  // A new cryoSPARC session from the stored password alone: no MFF token is
+  // needed, so it works for requests that come through the apps address (which
+  // carry none). cryoSPARC's session was lost or ended inside cryoSPARC.
+  async function refresh(userId) {
+    const stored = await readStored(userId);
+    if (!stored) return null;
+    let result;
+    try {
+      result = await client.signIn(stored.email, stored.password);
+    } catch (err) {
+      if (!(err instanceof CryosparcError && err.code === 'bad_password')) throw err;
+      const again = await renew(userId, stored.email);
+      result = await client.signIn(again.email, again.password);
+    }
+    cache.set(userId, { cookie: result.cookie, email: stored.email, at: now() });
+    await record(userId, stored.email, 'sign_in');
+    return result.cookie;
+  }
+
+  // The cookie to send to cryoSPARC for this person right now; signs in again
+  // when there is none (or it is older than the cache time or was dropped).
+  function cookieFor(userId) {
+    const cached = cache.get(userId);
+    if (cached && now() - cached.at < SESSION_CACHE_MS) return Promise.resolve(cached.cookie);
+    const running = pending.get(userId);
+    if (running) return running.then(r => (r && r.ok ? r.cookie : null));
+    const p = refresh(userId).then(cookie => (cookie ? { ok: true, cookie } : null)).finally(() => pending.delete(userId));
+    pending.set(userId, p);
+    return p.then(r => (r ? r.cookie : null));
+  }
+
+  // The session is known to be gone (the person logged out inside cryoSPARC):
+  // the next request signs in again.
+  function invalidate(userId) { cache.delete(userId); }
+
   // The person signed out of MFF: end their cryoSPARC session too.
   async function closeSession(userId) {
     const cached = cache.get(userId);
@@ -83,7 +118,7 @@ function createSignIn({ client, secrets, findAccount, record = async () => {}, n
     if (cached) await client.signOut(cached.cookie);
   }
 
-  return { openSession, closeSession };
+  return { openSession, closeSession, cookieFor, invalidate };
 }
 
 module.exports = { createSignIn };

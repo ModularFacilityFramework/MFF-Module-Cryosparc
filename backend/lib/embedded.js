@@ -28,6 +28,28 @@ function createPrepare(signIn) {
   };
 }
 
+// Runs before EVERY proxied request. cryoSPARC's own sign-in page must never be
+// shown: the cookie sent is always one that is signed in, renewed from the
+// MFF-held password when the session was lost. The person logging out inside
+// cryoSPARC drops the session, so the next request signs in again.
+function createUpstream(signIn) {
+  return async function upstream({ user, req, path }) {
+    const method = String((req && req.method) || '').toUpperCase();
+    if (method === 'POST' && /^\/logout\/?$/i.test(String(path || ''))) {
+      signIn.invalidate(user.id);
+      return null;
+    }
+    let cookie;
+    try {
+      cookie = await signIn.cookieFor(user.id);
+    } catch (err) {
+      console.error('[cryosparc] could not renew the cryoSPARC session:', err.code || '', err.message);
+      return null;
+    }
+    return cookie ? { cookies: { [SESSION_COOKIE]: cookie.value } } : null;
+  };
+}
+
 // Returns the embedded app, or null on a core without the shared part.
 function registerEmbeddedApp(coreApi, { router, settings, signIn }) {
   if (typeof coreApi.createEmbeddedApp !== 'function') {
@@ -40,9 +62,10 @@ function registerEmbeddedApp(coreApi, { router, settings, signIn }) {
     target: settings.webUrl,
     cookies: 'hold',
     prepare: createPrepare(signIn),
+    upstream: createUpstream(signIn),
     page: 'app',
     label: 'cryoSPARC'
   });
 }
 
-module.exports = { createPrepare, registerEmbeddedApp, NO_ACCOUNT };
+module.exports = { createPrepare, createUpstream, registerEmbeddedApp, NO_ACCOUNT };

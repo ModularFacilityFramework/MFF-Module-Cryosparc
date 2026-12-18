@@ -37,3 +37,25 @@ test('an older core without createEmbeddedApp is tolerated', () => {
   const orig = console.warn; console.warn = () => {};
   try { assert.equal(registerEmbeddedApp({}, { router: {}, settings: {}, signIn: {} }), null); } finally { console.warn = orig; }
 });
+
+const { createUpstream } = require('../lib/embedded');
+
+test('upstream sends the current signed-in cookie on every request', async () => {
+  const up = createUpstream({ cookieFor: async () => ({ name: 'cryosparc.session', value: 'fresh' }), invalidate() {} });
+  assert.deepEqual(await up({ user: { id: 1 }, req: { method: 'GET' }, path: '/api/x' }), { cookies: { 'cryosparc.session': 'fresh' } });
+});
+
+test('upstream forgets the session when the person logs out inside cryoSPARC', async () => {
+  const dropped = [];
+  const up = createUpstream({ cookieFor: async () => { throw new Error('not called'); }, invalidate: id => dropped.push(id) });
+  assert.equal(await up({ user: { id: 3 }, req: { method: 'POST' }, path: '/logout' }), null);
+  assert.deepEqual(dropped, [3]);
+});
+
+test('upstream never fails the request when the renewal fails', async () => {
+  const orig = console.error; console.error = () => {};
+  try {
+    const up = createUpstream({ cookieFor: async () => { throw new Error('down'); }, invalidate() {} });
+    assert.equal(await up({ user: { id: 1 }, req: { method: 'GET' }, path: '/' }), null);
+  } finally { console.error = orig; }
+});
