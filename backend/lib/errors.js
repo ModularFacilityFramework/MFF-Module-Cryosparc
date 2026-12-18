@@ -24,7 +24,6 @@ const MESSAGES = {
   unavailable: [503, () => 'cryoSPARC is not answering: it may be busy or restarting. Try again in a minute.'],
   command_timeout: [503, () => 'cryoSPARC did not finish setting up your sign-in in time: it may be busy. Try again in a minute.'],
   // setting the person's password with cryoSPARC's own command
-  not_local: [409, () => `MFF can only set cryoSPARC passwords when cryoSPARC runs on the same server as MFF, and the cryoSPARC address set for this module (MODULE_CRYOSPARC_WEB_URL) is on another one. ${TELL_ADMIN}`],
   no_root: [409, () => `cryoSPARC is running, but MFF could not find the folder it is installed in, so it cannot run cryoSPARC's own password command. ${TELL_ADMIN} ${SEE_LOG}`],
   no_command: [409, () => `MFF cannot run cryoSPARC's own password command (cryosparcm is missing, or the account that runs MFF may not run it). ${TELL_ADMIN} ${SEE_LOG}`],
   command_failed: [409, () => `cryoSPARC's own password command failed, so MFF could not sign you in. ${TELL_ADMIN} ${SEE_LOG}`],
@@ -54,4 +53,7 @@ function refusal(err) {
   return Object.assign(new Error(message), { status });
 }
 
-module.exports = { CryosparcError, explain, refusal, MESSAGES };
+// A person with no cryoSPARC account is not a fault: they are told what to ask for.
+const NO_ACCOUNT = 'You do not have a cryoSPARC account yet. Ask the facility to create one.';
+
+module.exports = { CryosparcError, explain, refusal, MESSAGES, NO_ACCOUNT };

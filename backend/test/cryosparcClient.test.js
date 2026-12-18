@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createClient, sha256Hex, sessionCookieFrom, CryosparcError } = require('../lib/cryosparcClient');
 
-const settings = { webUrl: 'http://web' };
+const settings = { localUrl: 'http://web' };
 
 function res(status, { json, cookies = [], text } = {}) {
   const headers = new Headers();

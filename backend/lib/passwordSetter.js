@@ -6,17 +6,15 @@
 // never on the command line, and is never logged.
 //
 // The master folder is found from the running cryoSPARC: the program that
-// listens on the configured web address tells us where it is installed
+// listens on cryoSPARC's port on this server tells us where it is installed
 // (CRYOSPARC_ROOT_DIR in its environment, else the folder of its program).
 // There is no setting for it.
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
 const { CryosparcError } = require('./errors');
 
 const COMMAND_TIMEOUT_MS = 90 * 1000;
-const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]', '0.0.0.0']);
 
 // Process ids listening on a TCP port of this server (only this account's own
 // processes are named by `ss`, which is the account that runs cryoSPARC).
@@ -45,16 +43,10 @@ function rootOfProcess(pid) {
   return null;
 }
 
-// The master folder of the cryoSPARC serving `webUrl`.
-async function findMasterFolder(webUrl, deps = {}) {
+// The master folder of the cryoSPARC listening on this server's `port`.
+async function findMasterFolder(port, deps = {}) {
   const pidsOn = deps.listeningPids || listeningPids;
   const rootOf = deps.rootOfProcess || rootOfProcess;
-  let url;
-  try { url = new URL(webUrl); } catch (e) { throw new CryosparcError('not_local', `bad web address ${webUrl}`); }
-  if (!LOCAL_HOSTS.has(url.hostname) && url.hostname !== os.hostname()) {
-    throw new CryosparcError('not_local', `${url.hostname} is not this server`);
-  }
-  const port = url.port || (url.protocol === 'https:' ? 443 : 80);
   let pids;
   try { pids = await pidsOn(port); } catch (err) {
     throw new CryosparcError('no_root', `could not list what listens on port ${port}: ${err.message}`);
@@ -91,12 +83,12 @@ function runCommand(command, args, input) {
 }
 
 function createPasswordSetter(settings, deps = {}) {
-  const find = deps.findMasterFolder || (url => findMasterFolder(url));
+  const find = deps.findMasterFolder || (port => findMasterFolder(port));
   const run = deps.run || runCommand;
   const access = deps.access || (p => fs.promises.access(p, fs.constants.X_OK));
 
   return async function setPassword(email, password) {
-    const root = await find(settings.webUrl);
+    const root = await find(settings.port);
     const command = path.join(root, 'bin', 'cryosparcm');
     try { await access(command); } catch (err) {
       throw new CryosparcError('no_command', `${command} cannot be run: ${err.code || err.message}`);

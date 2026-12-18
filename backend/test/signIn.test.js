@@ -100,38 +100,6 @@ test('closing the session signs out on cryoSPARC and forgets it', async () => {
   assert.equal(log.filter(l => l[0] === 'signIn').length, 2);
 });
 
-test('cookieFor signs in again from the stored password after invalidate, with no MFF token', async () => {
-  const { svc, log } = setup();
-  await svc.openSession({ id: 7 }, 't');
-  svc.invalidate(7);
-  const c = await svc.cookieFor(7);
-  assert.equal(c.name, 'cryosparc.session');
-  assert.equal(log.filter(l => l[0] === 'signIn').length, 2);
-  assert.equal(log.filter(l => l[0] === 'set').length, 1);
-});
-
-test('cookieFor renews the password once when cryoSPARC no longer accepts it', async () => {
-  const { svc, client, log } = setup();
-  await svc.openSession({ id: 7 }, 't');
-  client.passwords.set('a@b.c', 'changed');
-  svc.invalidate(7);
-  assert.ok(await svc.cookieFor(7));
-  assert.equal(log.filter(l => l[0] === 'set').length, 2);
-});
-
-test('cookieFor gives nothing for a person who never signed in', async () => {
-  const { svc } = setup();
-  assert.equal(await svc.cookieFor(99), null);
-});
-
-test('many requests at once make one sign-in', async () => {
-  const { svc, log } = setup();
-  await svc.openSession({ id: 7 }, 't');
-  svc.invalidate(7);
-  await Promise.all([svc.cookieFor(7), svc.cookieFor(7), svc.cookieFor(7)]);
-  assert.equal(log.filter(l => l[0] === 'signIn').length, 2);
-});
-
 test('opening the page signs in again when cryoSPARC no longer knows the cached session', async () => {
   const { svc, client, log } = setup();
   await svc.openSession({ id: 7 }, 't');
@@ -139,23 +107,6 @@ test('opening the page signs in again when cryoSPARC no longer knows the cached 
   await svc.openSession({ id: 7 }, 't');
   assert.equal(log.filter(l => l[0] === 'signIn').length, 2);
   assert.equal(log.filter(l => l[0] === 'set').length, 1);
-});
-
-test('cookieFor asks cryoSPARC at most every 30 s, and renews a lost session', async () => {
-  const { svc, client, log, tick } = setup();
-  await svc.openSession({ id: 7 }, 't');
-  const checks = () => log.filter(l => l[0] === 'isValid').length;
-  const before = checks();
-  await svc.cookieFor(7); await svc.cookieFor(7);
-  assert.equal(checks(), before);
-  tick(31000);
-  await svc.cookieFor(7);
-  assert.equal(checks(), before + 1);
-  client.valid = false;
-  tick(31000);
-  const c = await svc.cookieFor(7);
-  assert.ok(c);
-  assert.equal(log.filter(l => l[0] === 'signIn').length, 2);
 });
 
 test('a password that cannot be kept is a setup fault', async () => {

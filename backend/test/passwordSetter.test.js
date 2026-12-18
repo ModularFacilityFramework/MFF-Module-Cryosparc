@@ -5,7 +5,7 @@ const os = require('os');
 const path = require('path');
 const { createPasswordSetter, findMasterFolder, runCommand } = require('../lib/passwordSetter');
 
-const settings = { webUrl: 'http://127.0.0.1:61000' };
+const settings = { port: 61000 };
 const ok = { code: 0, stdout: '', stderr: '', timedOut: false };
 
 function setter(over = {}) {
@@ -49,13 +49,12 @@ test('a command that hangs is command_timeout; one that cannot start is no_comma
   assert.equal((await codeOf(setter({ run: async () => { throw Object.assign(new Error('x'), { code: 'EACCES' }); } }).set)).code, 'no_command');
 });
 
-test('finding the master folder: not local, not running, unreadable, found', async () => {
-  const code = async (url, deps) => { try { return await findMasterFolder(url, deps); } catch (e) { return e.code; } };
-  assert.equal(await code('http://other.example:61000', {}), 'not_local');
-  assert.equal(await code('http://127.0.0.1:61000', { listeningPids: async () => [] }), 'not_running');
-  assert.equal(await code('http://127.0.0.1:61000', { listeningPids: async () => { throw new Error('no ss'); } }), 'no_root');
-  assert.equal(await code('http://127.0.0.1:61000', { listeningPids: async () => [5, 6], rootOfProcess: () => null }), 'no_root');
-  assert.equal(await code('http://127.0.0.1:61000', { listeningPids: async port => { assert.equal(port, '61000'); return [5, 6]; }, rootOfProcess: pid => (pid === 6 ? '/r' : null) }), '/r');
+test('finding the master folder: not running, unreadable, found', async () => {
+  const code = async deps => { try { return await findMasterFolder(61000, deps); } catch (e) { return e.code; } };
+  assert.equal(await code({ listeningPids: async () => [] }), 'not_running');
+  assert.equal(await code({ listeningPids: async () => { throw new Error('no ss'); } }), 'no_root');
+  assert.equal(await code({ listeningPids: async () => [5, 6], rootOfProcess: () => null }), 'no_root');
+  assert.equal(await code({ listeningPids: async port => { assert.equal(port, 61000); return [5, 6]; }, rootOfProcess: pid => (pid === 6 ? '/r' : null) }), '/r');
 });
 
 test('the real runner sends stdin to a program with no terminal and captures its output', async () => {

@@ -12,7 +12,6 @@ const { createAccountFinder } = require('./lib/account');
 const { createSignIn } = require('./lib/signIn');
 const { createPasswordSetter } = require('./lib/passwordSetter');
 const { createRecorder } = require('./lib/record');
-const { registerEmbeddedApp } = require('./lib/embedded');
 
 module.exports = function register(coreApi) {
   const moduleApi = { ...coreApi, pool: createPool(coreApi.getModuleConfig()) };
@@ -28,8 +27,7 @@ module.exports = function register(coreApi) {
   }
 
   const router = express.Router();
-  registerEmbeddedApp(coreApi, { router, settings, signIn });
-  router.use(buildRoutes(moduleApi, { findAccount }));
+  router.use(buildRoutes(moduleApi, { findAccount, signIn, settings }));
   coreApi.registerDailyReport(buildDailyReport(moduleApi), { area: 'other' });
   return {
     router,

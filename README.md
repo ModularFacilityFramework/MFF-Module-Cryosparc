@@ -1,6 +1,6 @@
 # MFF-Module-Cryosparc
 
-MFF module `cryosparc` (label "cryoSPARC"): shows the facility's cryoSPARC web app inside [MFF-core](../mff-core), with automatic sign-in from the MFF login. Created from MFF-Module-template; the rest of this README is the template's module guide and still applies. See `docs/MFF-Module-template_module-manifest.md`.
+MFF module `cryosparc` (label "cryoSPARC"): a button that signs the person in to the facility's cryoSPARC and opens it (cryoSPARC serves itself on its own port; MFF serves nothing of it). Created from MFF-Module-template; the rest of this README is the template's module guide and still applies. See `docs/MFF-Module-template_module-manifest.md`.
 
 ## Why this exists
 

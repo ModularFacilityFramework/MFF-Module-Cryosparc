@@ -1,15 +1,17 @@
-// The module's one page: cryoSPARC's own web app, full page, signed in as the
-// person (the module signs them in server-side; nobody types a cryoSPARC
-// password). The module registers ONE page (frontend/index.js).
+// The module's one page: a button that opens cryoSPARC. MFF serves nothing of
+// cryoSPARC (it serves itself on its own port, and cannot be shown in a frame
+// of an https page). The button asks MFF's server to sign the person in, which
+// gives the browser cryoSPARC's session cookie, and then goes to cryoSPARC in
+// the SAME tab. Nobody types a cryoSPARC password.
 //
 // Access is core's: this page only asks which pages the person has.
-//
-// The frame itself comes from core's shared embedded-app part (one-use ticket,
-// cookie, proxy on the apps address). Until core has it, the page says so.
 import React, { useEffect, useState } from 'react';
 import manifest from '../../module.manifest.json';
 
 const PAGE_KEY = 'app';
+
+const messageOf = err => (err && err.response && err.response.data && err.response.data.error)
+  || 'MFF could not reach its own server to open cryoSPARC. Try again in a minute.';
 
 function Dashboard({ coreApi }) {
   const { api, useModuleAccess } = coreApi;
@@ -17,6 +19,7 @@ function Dashboard({ coreApi }) {
   const { HelpIcon } = coreApi.ui;
   const [status, setStatus] = useState(null); // { hasAccount, name } once known
   const [error, setError] = useState('');
+  const [opening, setOpening] = useState(false);
 
   const allowed = !pages || pages.includes(PAGE_KEY);
 
@@ -24,26 +27,43 @@ function Dashboard({ coreApi }) {
     if (loading || !allowed) return;
     api.get('/cryosparc/status')
       .then(res => setStatus(res.data))
-      .catch(err => setError((err.response && err.response.data && err.response.data.error) || 'MFF could not reach its own server to check your cryoSPARC account. Try again in a minute.'));
+      .catch(err => setError(messageOf(err)));
   }, [api, loading, allowed]);
+
+  async function openCryosparc() {
+    setError('');
+    setOpening(true);
+    try {
+      // The answer carries the session cookie for this host; cookies belong to
+      // the host, not the port, so cryoSPARC receives it. Always go to the host
+      // the person is already on, so the cookie matches.
+      const res = await api.post('/cryosparc/open', {});
+      const { protocol, port } = res.data;
+      window.location.assign(`${protocol}//${window.location.hostname}:${port}/`);
+    } catch (err) {
+      setError(messageOf(err));
+      setOpening(false);
+    }
+  }
 
   if (loading) return <div className="mff-loading">Loading...</div>;
   if (!allowed) return <div className="mff-empty">This page is not open to you.</div>;
 
-  // Core's shared part for showing an application in a frame: it asks the
-  // module's ticket route for a ticket and shows cryoSPARC full page (the
-  // module draws no frame of its own).
-  const EmbeddedApp = coreApi.ui && coreApi.ui.EmbeddedApp;
-
   let body;
-  if (error) body = <div className="mff-error">{error}</div>;
-  else if (!status) body = <div className="mff-loading">Loading...</div>;
-  else if (!status.hasAccount) {
+  if (!status && !error) body = <div className="mff-loading">Loading...</div>;
+  else if (status && !status.hasAccount) {
     body = <div className="mff-empty">You do not have a cryoSPARC account yet. Ask the facility to create one.</div>;
-  } else if (!EmbeddedApp) {
-    body = <div className="mff-empty">This page needs a newer MFF-core (version 0.1.417 or later, with its shared embedded-app part). Tell an administrator.</div>;
   } else {
-    body = <EmbeddedApp ticketPath={`${manifest.mountPath}/app-ticket`} to="/" title="cryoSPARC" offset={120} />;
+    body = (
+      <div>
+        {error && <div className="mff-error">{error}</div>}
+        {status && (
+          <button type="button" className="mff-btn mff-btn-primary" onClick={openCryosparc} disabled={opening}>
+            {opening ? 'Opening cryoSPARC...' : 'Open cryoSPARC'}
+          </button>
+        )}
+      </div>
+    );
   }
 
   return (

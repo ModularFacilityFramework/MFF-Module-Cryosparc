@@ -1,4 +1,5 @@
-// The only code that talks to cryoSPARC's web server (v5.1.2, WEB_URL, :61000):
+// The only code that talks to cryoSPARC's web server (v5.1.2, on this server's
+// loopback address, port 61000 by default):
 //   POST /api/auth/login -> `cryosparc.session` cookie;
 //   GET /api/auth/user (is the session still signed in); POST /api/auth/logout.
 // A person's password is NOT set here: it is set with cryoSPARC's own command
@@ -41,7 +42,7 @@ function createClient(settings, fetchImpl = fetch) {
   // Signs one person in on the web server: POST /api/auth/login with the
   // SHA-256 hex of the password (what cryoSPARC's own page sends).
   async function signIn(email, password) {
-    const res = await call(`${settings.webUrl}/api/auth/login`, {
+    const res = await call(`${settings.localUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password: sha256Hex(password) })
@@ -61,7 +62,7 @@ function createClient(settings, fetchImpl = fetch) {
 
   async function signOut(cookie) {
     try {
-      await call(`${settings.webUrl}/api/auth/logout`, {
+      await call(`${settings.localUrl}/api/auth/logout`, {
         method: 'POST',
         headers: { Cookie: `${cookie.name}=${cookie.value}`, 'Content-Type': 'application/json' },
         body: '{}'
@@ -74,7 +75,7 @@ function createClient(settings, fetchImpl = fetch) {
   // "unknown" and counts as still valid, so a hiccup never forces a new sign-in.
   async function isValid(cookie) {
     try {
-      const res = await call(`${settings.webUrl}/api/auth/user`, {
+      const res = await call(`${settings.localUrl}/api/auth/user`, {
         headers: { Cookie: `${cookie.name}=${cookie.value}` }
       });
       return res.status !== 401;
