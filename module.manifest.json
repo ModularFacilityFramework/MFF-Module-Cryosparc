@@ -1,13 +1,12 @@
 {
   "id": "cryosparc",
   "label": "cryoSPARC",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "tablePrefix": "cryosparc_",
   "mountPath": "/cryosparc",
   "backendEntry": "backend/index.js",
   "frontendEntry": "frontend/index.js",
   "accessLevels": true,
-  "parent": "cryoem",
   "pages": [
     {
       "key": "overview",
