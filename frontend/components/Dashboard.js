@@ -9,7 +9,7 @@
 // docs/MFF-Core_module-ui-guide.md, "Theme and layout" and "Colours".
 //
 // Add a new tab here for every real page/section this module grows -
-// OverviewTab is this template's one example tab. A tab's key is also its page
+// OverviewTab is this module's one placeholder tab. A tab's key is also its page
 // key in module.manifest.json "pages" (lowercase, digits and _ only).
 //
 // Access is decided on core's Access page and nowhere else: this file only asks

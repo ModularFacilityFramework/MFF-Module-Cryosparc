@@ -1,7 +1,7 @@
-// Example component - delete/replace once this module has its own real UI.
+// Placeholder component - delete/replace once this module has its own real UI.
 // This is now the "Overview" tab inside Dashboard.js - the module's actual
 // content, as opposed to Dashboard.js itself (the tab shell). It is the
-// template's example of a sortable table with help tips. Only ever touches core through
+// placeholder of a sortable table with help tips. Only ever touches core through
 // the coreApi prop passed down from frontend/index.js's register() call -
 // never a direct import of anything under mff-core's own src/core/ tree. See
 // docs/MFF-Core_module-core-api.md for the contract.
@@ -33,7 +33,7 @@ function OverviewTab({ coreApi }) {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    api.get('/example/things')
+    api.get('/cryosparc/things')
       .then(res => setThings(res.data))
       .catch(err => setError(err.message))
       .finally(() => setLoading(false));

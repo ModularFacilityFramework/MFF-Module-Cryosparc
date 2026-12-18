@@ -1,12 +1,13 @@
 {
-  "id": "example",
-  "label": "Example Module",
-  "version": "0.1.60",
-  "tablePrefix": "example_",
-  "mountPath": "/example",
+  "id": "cryosparc",
+  "label": "cryoSPARC",
+  "version": "0.1.2",
+  "tablePrefix": "cryosparc_",
+  "mountPath": "/cryosparc",
   "backendEntry": "backend/index.js",
   "frontendEntry": "frontend/index.js",
   "accessLevels": true,
+  "parent": "cryoem",
   "pages": [
     {
       "key": "overview",
