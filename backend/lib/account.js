@@ -15,6 +15,12 @@ function createAccountFinder(coreApi) {
     if (!res.ok) {
       const detail = `cryoem answered ${res.status}: ${res.error}`;
       if (res.notInstalled) throw new CryosparcError('cryoem_missing', detail);
+      // CryoEM answers 503 both when cryoSPARC does not answer (temporary) and when
+      // cryoSPARC answered but refused CryoEM's sign-in (not temporary): its text tells which.
+      const said = `${res.error || ''} ${res.data && res.data.error ? res.data.error : ''}`;
+      if (/refus|\b40[13]\b|unauthori[sz]ed|forbidden|sign-?in/i.test(said)) {
+        throw new CryosparcError('cryoem_signin_refused', detail, { status: res.status });
+      }
       const temporary = !res.status || res.status === 502 || res.status === 503 || res.status === 504;
       throw new CryosparcError(temporary ? 'cryoem_unreadable' : 'cryoem_refused', detail, { status: res.status });
     }

@@ -22,5 +22,6 @@ test('CryoEM not installed, refusing, or unable to read cryoSPARC are three diff
   assert.equal(await codeOf({ ok: false, status: 404, notInstalled: true, error: 'x' }), 'cryoem_missing');
   assert.equal(await codeOf({ ok: false, status: 403, error: 'no' }), 'cryoem_refused');
   assert.equal(await codeOf({ ok: false, status: 503, error: 'down' }), 'cryoem_unreadable');
+  assert.equal(await codeOf({ ok: false, status: 503, error: "cryoSPARC refused MFF's sign-in (401)" }), 'cryoem_signin_refused');
   assert.equal(await codeOf({ ok: false, status: 0, error: 'network' }), 'cryoem_unreadable');
 });

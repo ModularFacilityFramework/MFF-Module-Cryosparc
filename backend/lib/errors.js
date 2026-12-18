@@ -36,6 +36,7 @@ const MESSAGES = {
   // finding the person's account through CryoEM
   cryoem_missing: [409, () => `The CryoEM module is not installed, and this module needs it to find your cryoSPARC account. ${TELL_ADMIN}`],
   cryoem_refused: [409, e => `The CryoEM module would not tell MFF which cryoSPARC account is yours (it answered ${e.status || 'with an error'}). ${TELL_ADMIN} ${SEE_LOG}`],
+  cryoem_signin_refused: [409, () => `cryoSPARC refused the CryoEM module's own sign-in, so MFF cannot find which cryoSPARC account is yours. cryoSPARC itself is running. An administrator must check the CryoEM module's cryoSPARC sign-in. ${SEE_LOG}`],
   cryoem_unreadable: [503, () => 'The CryoEM module could not read the list of cryoSPARC accounts: cryoSPARC may be down or busy. Try again in a minute.']
 };
 
