@@ -1,0 +1,107 @@
+// Runs cryoSPARC's OWN command line (<master folder>/bin/cryosparcm), as the
+// account that runs MFF's backend (the account that runs cryoSPARC). It needs no
+// cryoSPARC admin password.
+//
+// The master folder is found from the running cryoSPARC: the program that
+// listens on cryoSPARC's port on this server tells us where it is installed
+// (CRYOSPARC_ROOT_DIR in its environment, else the folder of its program).
+// There is no setting for it.
+const fs = require('fs');
+const path = require('path');
+const { execFile, spawn } = require('child_process');
+const { CryosparcError } = require('./errors');
+
+const COMMAND_TIMEOUT_MS = 90 * 1000;
+
+// Process ids listening on a TCP port of this server (only this account's own
+// processes are named by `ss`, which is the account that runs cryoSPARC).
+function listeningPids(port) {
+  return new Promise((resolve, reject) => {
+    execFile('ss', ['-ltnpH', `sport = :${port}`], { timeout: 10000 }, (err, stdout) => {
+      if (err) return reject(err);
+      const pids = new Set();
+      for (const m of String(stdout).matchAll(/pid=(\d+)/g)) pids.add(Number(m[1]));
+      resolve([...pids]);
+    });
+  });
+}
+
+function rootOfProcess(pid) {
+  try {
+    const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0');
+    const line = env.find(l => l.startsWith('CRYOSPARC_ROOT_DIR='));
+    if (line && line.length > 'CRYOSPARC_ROOT_DIR='.length) return line.slice('CRYOSPARC_ROOT_DIR='.length);
+  } catch (e) { /* not readable: try the program's own path */ }
+  try {
+    const exe = fs.readlinkSync(`/proc/${pid}/exe`);
+    const i = exe.indexOf('/.pixi/');
+    if (i > 0) return exe.slice(0, i);
+  } catch (e) { /* gone or not ours */ }
+  return null;
+}
+
+// The master folder of the cryoSPARC listening on this server's `port`.
+async function findMasterFolder(port, deps = {}) {
+  const pidsOn = deps.listeningPids || listeningPids;
+  const rootOf = deps.rootOfProcess || rootOfProcess;
+  let pids;
+  try { pids = await pidsOn(port); } catch (err) {
+    throw new CryosparcError('no_root', `could not list what listens on port ${port}: ${err.message}`);
+  }
+  if (!pids.length) throw new CryosparcError('not_running', `nothing listens on port ${port}`);
+  for (const pid of pids) {
+    const root = rootOf(pid);
+    if (root) return root;
+  }
+  throw new CryosparcError('no_root', `cannot read the install folder of process ${pids.join(', ')} listening on port ${port}`);
+}
+
+// Runs the command with the password on stdin. Resolves { code, stdout, stderr, timedOut }.
+function runCommand(command, args, input, extraEnv = {}) {
+  return new Promise((resolve, reject) => {
+    // detached = a session of its own, so the password prompt can never reach a
+    // terminal MFF was started from: it reads standard input.
+    const child = spawn(command, args, {
+      detached: true,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, USER: process.env.USER, LOGNAME: process.env.LOGNAME, LANG: 'C.UTF-8', TERM: 'dumb', ...extraEnv }
+    });
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; try { process.kill(-child.pid, 'SIGKILL'); } catch (e) { child.kill('SIGKILL'); } }, COMMAND_TIMEOUT_MS);
+    child.stdout.on('data', d => { stdout += d; });
+    child.stderr.on('data', d => { stderr += d; });
+    child.stdin.on('error', () => { /* the command ended before reading it all */ });
+    child.on('error', err => { clearTimeout(timer); reject(err); });
+    child.on('close', code => { clearTimeout(timer); resolve({ code, stdout, stderr, timedOut }); });
+    child.stdin.end(input);
+  });
+}
+
+// Returns run(args, input, env) -> { code, stdout, stderr }. Throws a
+// CryosparcError for: cryoSPARC not running, folder not found, command not
+// runnable, command timed out. A non-zero exit is the caller's to read.
+function createCryosparcm(settings, deps = {}) {
+  const find = deps.findMasterFolder || (port => findMasterFolder(port));
+  const exec = deps.run || runCommand;
+  const access = deps.access || (p => fs.promises.access(p, fs.constants.X_OK));
+
+  return async function run(args, input = '', env = {}) {
+    const root = await find(settings.port);
+    const command = path.join(root, 'bin', 'cryosparcm');
+    try { await access(command); } catch (err) {
+      throw new CryosparcError('no_command', `${command} cannot be run: ${err.code || err.message}`);
+    }
+    let result;
+    try {
+      result = await exec(command, args, input, env);
+    } catch (err) {
+      throw new CryosparcError('no_command', `${command} did not start: ${err.code || err.message}`);
+    }
+    if (result.timedOut) throw new CryosparcError('command_timeout', `cryosparcm ${args.slice(0, 2).join(' ')} timed out`);
+    return result;
+  };
+}
+
+module.exports = { createCryosparcm, findMasterFolder, runCommand };

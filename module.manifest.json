@@ -1,7 +1,7 @@
 {
   "id": "cryosparc",
   "label": "cryoSPARC",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "tablePrefix": "cryosparc_",
   "mountPath": "/cryosparc",
   "backendEntry": "backend/index.js",
@@ -13,9 +13,6 @@
       "label": "cryoSPARC",
       "openByDefault": true
     }
-  ],
-  "requires": [
-    "cryoem"
   ],
   "config": [
     {

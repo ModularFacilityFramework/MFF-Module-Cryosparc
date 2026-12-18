@@ -3,7 +3,7 @@
 // Per person the module keeps one random cryoSPARC password in core's
 // encrypted store (coreApi.secrets, key `pw.<userId>`), together with the
 // e-mail it was set for. It is never shown, logged or sent to a browser. To
-// open cryoSPARC: find the person's cryoSPARC account (CryoEM's mapping), make
+// open cryoSPARC: find the person's cryoSPARC account (by their MFF user name, in cryoSPARC's own list), make
 // sure the stored password is the one set on that account (set with cryoSPARC's
 // own command, see passwordSetter.js), sign in on cryoSPARC's web server and
 // hand the `cryosparc.session` cookie back (the route gives it to the browser).

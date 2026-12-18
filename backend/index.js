@@ -11,14 +11,16 @@ const { createClient } = require('./lib/cryosparcClient');
 const { createAccountFinder } = require('./lib/account');
 const { createSignIn } = require('./lib/signIn');
 const { createPasswordSetter } = require('./lib/passwordSetter');
+const { createCryosparcm } = require('./lib/cryosparcm');
 const { createRecorder } = require('./lib/record');
 
 module.exports = function register(coreApi) {
   const moduleApi = { ...coreApi, pool: createPool(coreApi.getModuleConfig()) };
   const settings = readSettings(coreApi.getModuleConfig());
   const client = createClient(settings);
-  const findAccount = createAccountFinder(coreApi);
-  const setPassword = createPasswordSetter(settings);
+  const cryosparcm = createCryosparcm(settings);
+  const findAccount = createAccountFinder(cryosparcm);
+  const setPassword = createPasswordSetter(cryosparcm);
   const signIn = createSignIn({ client, setPassword, secrets: coreApi.secrets, findAccount, record: createRecorder(moduleApi.pool) });
 
   // When the person's MFF sign-in ends, so does their cryoSPARC session.
