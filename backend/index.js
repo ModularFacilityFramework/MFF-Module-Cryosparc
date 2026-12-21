@@ -30,7 +30,7 @@ module.exports = function register(coreApi) {
 
   const router = express.Router();
   router.use(buildRoutes(moduleApi, { signIn }));
-  coreApi.registerDailyReport(buildDailyReport(moduleApi), { area: 'other' });
+  if (typeof coreApi.registerDailyReport === 'function') coreApi.registerDailyReport(buildDailyReport(moduleApi), { area: 'computing' });
   return {
     router,
     moduleId: manifest.id,
