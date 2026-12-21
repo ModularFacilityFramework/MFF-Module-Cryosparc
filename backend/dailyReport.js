@@ -6,15 +6,8 @@
 // which cryoSPARC account, and the last time each person was signed in, so the
 // report counts from that. It reports no fault: a refused sign-in is shown to
 // the person on the page itself.
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
-  'August', 'September', 'October', 'November', 'December'];
-
-function dayMonthYear(day) {
-  const [y, m, d] = String(day).split('-').map(Number);
-  return `${d} ${MONTHS[m - 1]} ${y}`;
-}
-
-module.exports = function buildDailyReport(moduleApi) {
+// Dates in the text come from core's formatter (coreApi.dates), never an own one.
+module.exports = function buildDailyReport(moduleApi, coreApi) {
   return async function dailyReport({ day, from, to }) {
     let row;
     const conn = await moduleApi.pool.getConnection();
@@ -32,7 +25,7 @@ module.exports = function buildDailyReport(moduleApi) {
     const linked = Number(row.linked);
     const signedIn = Number(row.signed_in);
     const newLinks = Number(row.new_links);
-    const when = dayMonthYear(day);
+    const when = coreApi.dates.formatDate(day);
 
     let sentence;
     if (signedIn === 0) sentence = `Nobody opened cryoSPARC on ${when}.`;
